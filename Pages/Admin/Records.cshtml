@@ -1,0 +1,59 @@
+@page
+@model RecordsModel
+@{
+    ViewData["Title"] = "绑定记录";
+    var batch = Model.RequestInfo;
+}
+<div class="heading">
+    <div><h1>@(batch == null ? "绑定记录" : "申请明细")</h1><p class="sub">@(batch == null ? "按设备序列号或 MAC 地址查询永久绑定" : $"申请编号　{batch.Id}")</p></div>
+    @if (batch != null) { <a class="btn btn-outline-secondary" asp-page="Records">全部绑定记录</a> }
+    else { <a class="btn btn-primary" asp-page="Allocate"><svg class="ico"><use href="@Url.Content("~/icons.svg")#plus"/></svg>分配 MAC</a> }
+</div>
+<section class="surface">
+    @if (batch == null)
+    {
+        <form method="get" class="filters">
+            <input asp-for="Query" class="form-control" aria-label="设备序列号或 MAC 地址" maxlength="200" placeholder="完整设备序列号或 MAC 地址" />
+            <select asp-for="Pool" class="form-select" aria-label="按地址池筛选">
+                <option value="">全部地址池</option>
+                @foreach (var pool in Model.PoolNames)
+                {
+                    <option value="@pool.Key">@pool.Value</option>
+                }
+            </select>
+            <button class="btn btn-primary"><svg class="ico"><use href="@Url.Content("~/icons.svg")#search"/></svg>查询</button>
+            <a asp-page="Records">重置</a>
+        </form>
+    }
+    else
+    {
+        <div class="section-head"><h2>@(batch.ReusedExisting ? "复用原绑定" : "永久分配") · @batch.InterfaceCount 个网口</h2>
+            <small>@batch.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss") UTC</small></div>
+    }
+    @if (Model.Rows.Count == 0)
+    {
+        <div class="empty"><svg class="ico"><use href="@Url.Content("~/icons.svg")#search"/></svg><h3>未找到绑定记录</h3><p>请核对筛选条件或设备序列号的大小写。</p></div>
+    }
+    else
+    {
+        <div class="table-responsive"><table class="table">
+            <thead><tr><th>MAC 地址</th><th>设备序列号</th><th>网口</th><th>地址池</th><th>首次绑定时间 (UTC)</th><th>首次申请</th></tr></thead>
+            <tbody>
+            @foreach (var item in Model.Rows)
+            {
+                <tr><td class="mono"><b>@item.Mac</b></td><td class="mono wrap">@item.DeviceSerial</td><td>@item.InterfaceIndex</td>
+                    <td class="wrap">@Model.PoolNames[item.PoolId]</td><td>@item.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                    <td><a asp-page="Records" asp-route-batch="@item.OriginalAllocationId">查看明细</a></td></tr>
+            }
+            </tbody>
+        </table></div>
+    }
+    @if (Model.HasNext || Model.Number > 1)
+    {
+        <div class="pager">
+            @if (Model.Number > 1) { <a asp-route-query="@Model.Query" asp-route-pool="@Model.Pool" asp-route-number="@(Model.Number - 1)">上一页</a> }
+            第 @Model.Number 页
+            @if (Model.HasNext) { <a asp-route-query="@Model.Query" asp-route-pool="@Model.Pool" asp-route-number="@(Model.Number + 1)">下一页</a> }
+        </div>
+    }
+</section>

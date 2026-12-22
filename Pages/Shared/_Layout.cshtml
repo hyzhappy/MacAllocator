@@ -1,0 +1,62 @@
+@{
+    var active = ViewContext.RouteData.Values["page"]?.ToString()?.Split('/').Last();
+    var login = active == "Login";
+    var links = new[] { ("Index","数据概览","grid"), ("Blocks","IEEE 地址块","layers"), ("Pools","地址池","box"),
+        ("Allocate","MAC 分配","branch"), ("Records","绑定记录","list"), ("Activity","申请历史","history"), ("Settings","系统设置","settings") };
+}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] · MacAllocator</title>
+    <link rel="icon" href="~/mark.svg" />
+    <link rel="stylesheet" href="~/lib/bootstrap/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/admin.css" asp-append-version="true" />
+    <script defer src="~/lib/bootstrap/bootstrap.bundle.min.js"></script>
+    <script defer src="~/admin.js" asp-append-version="true"></script>
+</head>
+<body class="@(login ? "login-page" : "workspace")">
+@if (login)
+{
+    @RenderBody()
+}
+else
+{
+    <aside class="offcanvas-lg offcanvas-start sidebar" tabindex="-1" id="navigation" aria-label="管理导航">
+        <div class="brand"><img src="~/mark.svg" alt="" width="35" />MacAllocator
+            <button type="button" class="btn-close d-lg-none ms-auto" data-bs-dismiss="offcanvas" data-bs-target="#navigation" aria-label="关闭菜单"></button>
+        </div>
+        <nav>
+            @foreach (var (page, label, icon) in links)
+            {
+                @if (page is "Index" or "Allocate" or "Settings")
+                {
+                    <div class="nav-section">@(page == "Index" ? "资源管理" : page == "Allocate" ? "地址分配" : "系统")</div>
+                }
+                <a asp-page="@($"/Admin/{page}")" aria-current="@(active == page ? "page" : null)">
+                    <svg class="ico"><use href="@Url.Content("~/icons.svg")#@(icon)" /></svg>@label
+                </a>
+            }
+        </nav>
+        <form method="post" asp-page="/Admin/Logout" class="logout">
+            <button type="submit"><svg class="ico"><use href="@Url.Content("~/icons.svg")#logout" /></svg>退出登录</button>
+        </form>
+    </aside>
+    <div class="main-area">
+        <header>
+            <button type="button" class="btn d-lg-none px-0" data-bs-toggle="offcanvas" data-bs-target="#navigation" aria-label="打开菜单"><svg class="ico"><use href="@Url.Content("~/icons.svg")#menu"/></svg></button>
+            <span>管理控制台</span><span class="crumb">/</span><strong>@ViewData["Title"]</strong>
+            <div class="account ms-auto"><span class="avatar"><svg class="ico"><use href="@Url.Content("~/icons.svg")#user" /></svg></span>管理员</div>
+        </header>
+        <main class="content">
+            @if (TempData["Notice"] is string message)
+            {
+                <div class="alert alert-success alert-dismissible" role="status">@message<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="关闭"></button></div>
+            }
+            @RenderBody()
+        </main>
+    </div>
+}
+</body>
+</html>

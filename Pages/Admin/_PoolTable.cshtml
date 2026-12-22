@@ -1,0 +1,38 @@
+@model IReadOnlyList<MacPoolResponse>
+@{
+    var manage = ViewContext.RouteData.Values["page"]?.ToString() == "/Admin/Pools";
+}
+<div class="table-responsive">
+    <table class="table">
+        <thead><tr><th>地址池名称</th><th>地址范围</th><th>已分配 / 总容量</th><th>剩余</th><th>状态</th><th>操作</th></tr></thead>
+        <tbody>
+        @foreach (var pool in Model)
+        {
+            <tr>
+                <td class="wrap"><b>@pool.Name</b>@if (manage) { <small>@pool.Notes</small> }</td>
+                <td class="mono">@pool.StartAddress<br />@pool.EndAddress</td>
+                <td>@pool.AllocatedCount.ToString("N0") / @pool.Capacity.ToString("N0")
+                    <progress aria-label="使用量" max="@pool.Capacity" value="@pool.AllocatedCount"></progress></td>
+                <td>@pool.RemainingCount.ToString("N0")</td>
+                <td><span class="state @(!pool.IsEnabled ? "off" : pool.RemainingCount == 0 ? "full" : "")">@(!pool.IsEnabled ? "已停用" : pool.RemainingCount == 0 ? "已耗尽" : "已启用")</span></td>
+                <td><div class="actions">
+                    @if (manage)
+                    {
+                        <a asp-page="Pools" asp-route-edit="@pool.Id">编辑</a>
+                        <form method="post" asp-page="Pools" asp-page-handler="Toggle">
+                            <input type="hidden" name="id" value="@pool.Id" />
+                            <input type="hidden" name="enable" value="@(!pool.IsEnabled ? "true" : "false")" />
+                            <button class="link" type="submit">@(pool.IsEnabled ? "停用" : "启用")</button>
+                        </form>
+                    }
+                    @if (pool.IsEnabled && pool.RemainingCount > 0)
+                    {
+                        <a asp-page="Allocate" asp-route-pool="@pool.Id">分配</a>
+                    }
+                    else { <a asp-page="Records" asp-route-pool="@pool.Id">查看记录</a> }
+                </div></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>

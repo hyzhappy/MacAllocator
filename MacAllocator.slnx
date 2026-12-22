@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/tests/">
+    <Project Path="tests/MacAllocator.Tests/MacAllocator.Tests.csproj" />
+  </Folder>
+  <Project Path="MacAllocator.csproj" />
+  <Project Path="MacAllocator.Client/MacAllocator.Client.csproj" />
+</Solution>

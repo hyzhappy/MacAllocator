@@ -1,0 +1,54 @@
+@page
+@model PoolsModel
+@{
+    ViewData["Title"] = "地址池";
+}
+<div class="heading">
+    <div><h1>地址池</h1><p class="sub">划分地址范围并管理可用状态</p></div>
+    @if (Model.Blocks.Count > 0 && !Model.Adding && !Model.Editing.HasValue)
+    {
+        <a class="btn btn-primary" asp-page="Pools" asp-route-add="true"><svg class="ico"><use href="@Url.Content("~/icons.svg")#plus"/></svg>创建地址池</a>
+    }
+</div>
+@if (Model.Blocks.Count > 0 && (Model.Adding || Model.Editing.HasValue))
+{
+    <form method="post" asp-route-edit="@Model.Editing" class="surface editor mb-4">
+        <h2>@(Model.Editing.HasValue ? "编辑地址池" : "创建地址池")</h2>
+        <div asp-validation-summary="All" role="alert"></div>
+        <div class="row g-3">
+            <div class="col-12"><label asp-for="Input.Name">地址池名称</label><input class="form-control" asp-for="Input.Name" maxlength="200" required placeholder="例如：装配产线 A" /></div>
+            @if (!Model.Editing.HasValue)
+            {
+                <div class="col-12"><label asp-for="Input.AddressBlockId">所属 IEEE 地址块</label>
+                    <select class="form-select" asp-for="Input.AddressBlockId" required>
+                        <option value="">选择地址块</option>
+                        @foreach (var block in Model.Blocks)
+                        {
+                            <option value="@block.Id">@block.Name · @block.StartAddress — @block.EndAddress</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-6"><label asp-for="Input.StartAddress">起始地址</label><input class="form-control mono" asp-for="Input.StartAddress" maxlength="17" required placeholder="00:11:22:00:00:00" /></div>
+                <div class="col-md-6"><label asp-for="Input.EndAddress">结束地址</label><input class="form-control mono" asp-for="Input.EndAddress" maxlength="17" required placeholder="00:11:22:00:00:FF" /></div>
+                <div class="col-12"><div class="form-check form-switch"><input class="form-check-input" asp-for="Input.IsEnabled" /><label class="form-check-label" asp-for="Input.IsEnabled">创建后启用</label></div></div>
+            }
+            <div class="col-12"><label asp-for="Input.Notes">备注（可选）</label><input class="form-control" asp-for="Input.Notes" maxlength="2000" /></div>
+        </div>
+        <p class="hint">地址池包含起止地址。创建后不能修改范围或所属地址块。</p>
+        <div class="actions"><button class="btn btn-primary">@(Model.Editing.HasValue ? "保存修改" : "确认创建")</button><a asp-page="Pools" class="btn btn-light">取消</a></div>
+    </form>
+}
+else
+{
+    <div asp-validation-summary="All" role="alert"></div>
+}
+<section class="surface">
+    <div class="section-head"><h2>全部地址池 <small>@Model.Pools.Count</small></h2></div>
+    @if (Model.Pools.Count == 0)
+    {
+        <div class="empty"><svg class="ico"><use href="@Url.Content("~/icons.svg")#box"/></svg><h3>暂无地址池</h3>
+            @if (Model.Blocks.Count == 0) { <a asp-page="Blocks" asp-route-add="true">请先添加 IEEE 地址块</a> }
+        </div>
+    }
+    else { <partial name="_PoolTable" model="Model.Pools" /> }
+</section>

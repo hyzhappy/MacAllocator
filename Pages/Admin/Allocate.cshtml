@@ -1,0 +1,53 @@
+@page
+@model AllocateModel
+@{
+    ViewData["Title"] = "MAC 分配";
+}
+<div class="heading"><div><h1>MAC 分配</h1><p class="sub">为设备网口申请永久 MAC 地址</p></div></div>
+@if (Model.Pools.Count == 0)
+{
+    <div class="surface empty"><svg class="ico"><use href="@Url.Content("~/icons.svg")#box"/></svg><h3>暂无可选地址池</h3><a asp-page="Pools" asp-route-add="true">前往地址池管理</a></div>
+}
+else
+{
+    <form method="post" class="surface editor">
+        <h2>@(Model.Confirming ? "确认分配明细" : "填写分配申请")</h2>
+        <div asp-validation-summary="All" role="alert"></div>
+        <input asp-for="Batch" type="hidden" />
+        @if (Model.Confirming)
+        {
+            var pool = Model.Pools.Single(p => p.Id == Model.PoolId);
+            <input asp-for="PoolId" type="hidden" />
+            <input asp-for="Devices" type="hidden" />
+            <p class="wrap">@pool.Name · <span class="mono">@pool.StartAddress — @pool.EndAddress</span></p>
+            <div class="table-responsive preview"><table class="table">
+                <thead><tr><th>顺序</th><th>设备序列号</th><th>网口编号</th></tr></thead>
+                <tbody>
+                @for (var i = 0; i < Model.Preview.Count; i++)
+                {
+                    var item = Model.Preview[i]!;
+                    <tr><td>@(i + 1)</td><td class="mono">@item.DeviceSerial</td><td>@item.InterfaceIndex</td></tr>
+                }
+                </tbody>
+            </table></div>
+            <div class="alert alert-warning mt-3">请核对这 @Model.Preview.Count 个网口。新绑定永久生效，无法撤销。若全部网口已在此池绑定，将返回原地址。</div>
+            <div class="actions"><button class="btn btn-primary" name="action" value="confirm">确认永久分配</button>
+                <button class="btn btn-light" name="action" value="edit">返回修改</button></div>
+        }
+        else
+        {
+            <label asp-for="PoolId">地址池</label>
+            <select class="form-select mb-4" asp-for="PoolId" required>
+                <option value="">请选择地址池</option>
+                @foreach (var pool in Model.Pools)
+                {
+                    <option value="@pool.Id">@pool.Name · @pool.StartAddress · @(!pool.IsEnabled ? "已停用，仅可复用" : pool.RemainingCount == 0 ? "已耗尽，仅可复用" : $"剩余 {pool.RemainingCount:N0} 个")</option>
+                }
+            </select>
+            <label asp-for="Devices">设备序列号与网口编号</label>
+            <textarea class="form-control mono" rows="7" asp-for="Devices" required placeholder="SN20260001,0&#10;SN20260001,1"></textarea>
+            <p class="hint">每行一个网口，使用逗号或制表符分隔，支持直接粘贴表格中的两列。网口编号为 0 至 65535，每批最多 1000 个网口。</p>
+            <button class="btn btn-primary" type="submit" name="action" value="preview">预览分配 <svg class="ico"><use href="@Url.Content("~/icons.svg")#arrow"/></svg></button>
+        }
+    </form>
+}

@@ -1,0 +1,97 @@
+@page
+@model IndexModel
+@using System.Globalization
+@{
+    ViewData["Title"] = "数据概览";
+    var cards = new[] {
+        ("地址池总容量", Model.Capacity, "layers", "teal", $"{Model.BlockCount} 个 IEEE 地址块"),
+        ("已分配地址", Model.Allocated, "branch", "blue", $"今日新增 {Model.Trend[6]:N0} 个"),
+        ("可分配地址", Model.Available, "free", "green", $"停用池保留 {Model.Held:N0} 个"),
+        ("地址池数量", (long)Model.PoolCount, "box", "amber", $"{Model.EnabledCount} 个已启用") };
+    var peak = Math.Max(4L, (long)Math.Ceiling(Model.Trend.Max() / 4d) * 4);
+    string Percent(long count) => (Model.Capacity == 0 ? 0 : 100d * count / Model.Capacity).ToString("0.##", CultureInfo.InvariantCulture);
+    var used = Percent(Model.Allocated);
+    var available = Percent(Model.Available);
+}
+<div class="heading">
+    <div><h1>数据概览</h1><p class="sub">查看地址池容量与近期 MAC 分配情况</p></div>
+    <a class="btn btn-primary" asp-page="@(Model.BlockCount == 0 ? "Blocks" : Model.PoolCount == 0 ? "Pools" : "Allocate")"
+       asp-route-add="@(Model.PoolCount == 0 ? "true" : null)">
+        <svg class="ico"><use href="@Url.Content("~/icons.svg")#plus"/></svg>@(Model.BlockCount == 0 ? "添加地址块" : Model.PoolCount == 0 ? "创建地址池" : "分配 MAC")
+    </a>
+</div>
+<div class="row g-3">
+    @foreach (var (title, count, icon, color, note) in cards)
+    {
+        <div class="col-6 col-xl-3">
+            <section class="surface metric">
+                <div class="d-flex align-items-center justify-content-between">@title<span class="symbol @color"><svg class="ico"><use href="@Url.Content("~/icons.svg")#@(icon)" /></svg></span></div>
+                <strong>@count.ToString("N0")</strong><small>@note</small>
+            </section>
+        </div>
+    }
+</div>
+<div class="row g-3 mt-1">
+    <div class="col-xl-7">
+        <section class="surface chart-card">
+            <div class="section-head"><h2>新增分配趋势</h2><small>近 7 天 · UTC</small></div>
+            <div class="trend">
+                @for (int i = 4; i >= 0; i--)
+                {
+                    <div class="grid-line"><span>@((peak * i / 4).ToString("N0"))</span></div>
+                }
+                <div class="bars">
+                @for (int i = 0; i < 7; i++)
+                {
+                    var day = Model.Today.AddDays(i - 6).ToString("MM/dd");
+                    var height = (100d * Model.Trend[i] / peak).ToString("0.##", CultureInfo.InvariantCulture);
+                    <div class="bar" title="@day 新增 @Model.Trend[i] 个">
+                        <svg width="100%" height="100%" viewBox="0 0 36 100" preserveAspectRatio="none">
+                            <rect transform="translate(0,100) scale(1,-1)" width="36" height="@height" rx="2" ry="1"></rect>
+                        </svg>
+                        <span>@day</span>
+                    </div>
+                }
+                </div>
+                @if (Model.Trend.Sum() == 0) { <span class="trend-zero">近 7 天暂无新增分配</span> }
+            </div>
+        </section>
+    </div>
+    <div class="col-xl-5">
+        <section class="surface chart-card">
+            <div class="section-head"><h2>容量分布</h2><small>全部地址池</small></div>
+            <div class="distribution">
+                <div class="ring">
+                    <svg viewBox="0 0 120 120" role="img" aria-label="已分配 @used%">
+                        <g transform="rotate(-90 60 60)" fill="none" stroke-width="13">
+                            <circle cx="60" cy="60" r="51" stroke="#e7edf2"/>
+                            <circle cx="60" cy="60" r="51" pathLength="100" stroke="#149b8c" stroke-dasharray="@available 100" stroke-dashoffset="-@used" />
+                            <circle cx="60" cy="60" r="51" pathLength="100" stroke="#446ad6" stroke-dasharray="@used 100" />
+                        </g>
+                    </svg>
+                    <div><strong>@used%</strong><small>使用率</small></div>
+                </div>
+                <div class="legend">
+                    <div><i class="used"></i>已分配 <b>@Model.Allocated.ToString("N0")</b></div>
+                    <div><i></i>可分配 <b>@Model.Available.ToString("N0")</b></div>
+                    <div><i class="held"></i>停用保留 <b>@Model.Held.ToString("N0")</b></div>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+<section class="surface mt-4">
+    <div class="section-head"><h2>最近创建的地址池</h2><a asp-page="Pools">查看全部 <svg class="ico"><use href="@Url.Content("~/icons.svg")#arrow"/></svg></a></div>
+    @if (Model.Pools.Count == 0)
+    {
+        <div class="empty"><svg class="ico"><use href="@Url.Content("~/icons.svg")#box"/></svg>
+            <h3>暂无地址池</h3>
+            @if (Model.BlockCount == 0) { <p>先登记企业持有的 IEEE 地址块，再划分地址池。</p> }
+            else { <a asp-page="Pools" asp-route-add="true">创建第一个地址池</a> }
+        </div>
+    }
+    else
+    {
+        <partial name="_PoolTable" model="Model.Pools" />
+    }
+</section>

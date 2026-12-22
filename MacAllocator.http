@@ -1,0 +1,132 @@
+@MacAllocator_HostAddress = http://localhost:5058
+
+GET {{MacAllocator_HostAddress}}/health/live
+Accept: application/json
+
+###
+
+# 从当前 HTTP 客户端环境读取密钥；不要把真实密钥提交到仓库。
+@AdminKey = {{$processEnv MACALLOCATOR_ADMIN_KEY}}
+
+POST {{MacAllocator_HostAddress}}/api/v1/address-blocks
+X-Admin-Key: {{AdminKey}}
+Content-Type: application/json
+
+{
+  "name": "Example MA-L block",
+  "prefix": "00:11:22:00:00:00",
+  "prefixLength": 24,
+  "registrationNumber": "REPLACE-WITH-ACTUAL-REGISTRATION",
+  "notes": "Example only; replace with a company-owned prefix."
+}
+
+###
+
+GET {{MacAllocator_HostAddress}}/api/v1/address-blocks?offset=0&limit=50
+X-Admin-Key: {{AdminKey}}
+Accept: application/json
+
+###
+
+# 重复执行上面的 POST 预期返回 409。
+# 以下未对齐的前缀预期返回 400。
+POST {{MacAllocator_HostAddress}}/api/v1/address-blocks
+X-Admin-Key: {{AdminKey}}
+Content-Type: application/json
+
+{
+  "name": "Invalid prefix",
+  "prefix": "00:11:22:00:00:01",
+  "prefixLength": 24,
+  "registrationNumber": "TEST"
+}
+
+###
+
+# 替换为实际的地址块 ID 和池 ID。
+@AddressBlockId = 00000000-0000-0000-0000-000000000001
+@MacPoolId = 00000000-0000-0000-0000-000000000002
+
+POST {{MacAllocator_HostAddress}}/api/v1/mac-pools
+X-Admin-Key: {{AdminKey}}
+Content-Type: application/json
+
+{
+  "addressBlockId": "{{AddressBlockId}}",
+  "name": "Factory A",
+  "startAddress": "00:11:22:00:00:00",
+  "endAddress": "00:11:22:00:00:FF",
+  "notes": "Example range; replace with a company-owned range.",
+  "isEnabled": true
+}
+
+###
+
+GET {{MacAllocator_HostAddress}}/api/v1/mac-pools?addressBlockId={{AddressBlockId}}&isEnabled=true&offset=0&limit=50
+X-Admin-Key: {{AdminKey}}
+Accept: application/json
+
+###
+
+GET {{MacAllocator_HostAddress}}/api/v1/mac-pools/{{MacPoolId}}
+X-Admin-Key: {{AdminKey}}
+Accept: application/json
+
+###
+
+PATCH {{MacAllocator_HostAddress}}/api/v1/mac-pools/{{MacPoolId}}
+X-Admin-Key: {{AdminKey}}
+Content-Type: application/json
+
+{
+  "isEnabled": false
+}
+
+###
+
+PATCH {{MacAllocator_HostAddress}}/api/v1/mac-pools/{{MacPoolId}}
+X-Admin-Key: {{AdminKey}}
+Content-Type: application/json
+
+{
+  "name": "Factory A standby",
+  "notes": null,
+  "isEnabled": true
+}
+
+###
+
+# 每个新业务批次使用新的幂等键；超时重试保留原键及请求内容。
+@AllocationIdempotencyKey = factory-a-order-001
+@AllocationId = 00000000-0000-0000-0000-000000000003
+
+POST {{MacAllocator_HostAddress}}/api/v1/allocations
+X-Admin-Key: {{AdminKey}}
+Idempotency-Key: {{AllocationIdempotencyKey}}
+Content-Type: application/json
+
+{
+  "poolId": "{{MacPoolId}}",
+  "interfaces": [
+    { "deviceSerial": "SN202610210001", "interfaceIndex": 0 },
+    { "deviceSerial": "SN202610210001", "interfaceIndex": 1 }
+  ]
+}
+
+###
+
+GET {{MacAllocator_HostAddress}}/api/v1/allocations/{{AllocationId}}
+X-Admin-Key: {{AdminKey}}
+Accept: application/json
+
+###
+
+GET {{MacAllocator_HostAddress}}/api/v1/assignments?deviceSerial=SN202610210001&poolId={{MacPoolId}}&offset=0&limit=50
+X-Admin-Key: {{AdminKey}}
+Accept: application/json
+
+###
+
+GET {{MacAllocator_HostAddress}}/api/v1/assignments/00:11:22:00:00:00
+X-Admin-Key: {{AdminKey}}
+Accept: application/json

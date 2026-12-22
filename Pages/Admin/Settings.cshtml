@@ -1,0 +1,24 @@
+@page
+@using Microsoft.AspNetCore.Authentication
+@using MacAllocator.Security
+@inject IWebHostEnvironment Environment
+@inject Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckService Health
+@{
+    ViewData["Title"] = "系统设置";
+    var session = await HttpContext.AuthenticateAsync(AdminPages.Scheme);
+    var health = await Health.CheckHealthAsync(HttpContext.RequestAborted);
+}
+<div class="heading"><div><h1>系统设置</h1><p class="sub">服务状态与管理员访问配置</p></div></div>
+<section class="surface editor">
+    <h2>运行状态</h2>
+    <dl class="row">
+        <dt class="col-sm-4">当前环境</dt><dd class="col-sm-8">@Environment.EnvironmentName</dd>
+        <dt class="col-sm-4">数据库与迁移</dt><dd class="col-sm-8">@(health.Status == Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Healthy ? "已就绪" : "未就绪，请检查数据库连接和迁移")</dd>
+        <dt class="col-sm-4">会话到期时间 (UTC)</dt><dd class="col-sm-8">@session.Properties?.ExpiresUtc?.ToString("yyyy-MM-dd HH:mm:ss")</dd>
+    </dl>
+    <hr />
+    <h2>管理员密钥</h2>
+    <p>管理员登录与 API 使用同一份密钥。当前密钥不会在页面显示。</p>
+    <p class="sub">更换密钥时，请在部署环境更新 <code>Authentication__AdminApiKey</code>，重启服务并同步更新所有 API 客户端。密钥至少需要 32 个字符。</p>
+    <form method="post" asp-page="Logout" class="mt-4"><button class="btn btn-outline-secondary" type="submit">退出当前会话</button></form>
+</section>

@@ -1,0 +1,7 @@
+# Use this workspace to collaborate
+workspace:
+  id: b8c41e8c-a3a0-47e5-8e99-b7b0750a819f
+
+localResources:
+  specs:
+    - ../obj/Debug/net10.0/EndpointInfo/MacAllocator.json

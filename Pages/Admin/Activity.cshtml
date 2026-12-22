@@ -1,0 +1,35 @@
+@page
+@model ActivityModel
+@{
+    ViewData["Title"] = "申请历史";
+}
+<div class="heading"><div><h1>申请历史</h1><p class="sub">按时间查看成功的分配与复用申请，幂等重放不重复计入</p></div></div>
+<section class="surface">
+    @if (Model.Requests.Count == 0)
+    {
+        <div class="empty"><svg class="ico"><use href="@Url.Content("~/icons.svg")#history"/></svg><h3>暂无申请历史</h3><a asp-page="Allocate">前往 MAC 分配</a></div>
+    }
+    else
+    {
+        <div class="table-responsive"><table class="table">
+            <thead><tr><th>申请时间 (UTC)</th><th>申请编号</th><th>地址池</th><th>网口数</th><th>类型</th><th>调用身份</th></tr></thead>
+            <tbody>
+            @foreach (var item in Model.Requests.Take(20))
+            {
+                <tr><td>@item.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                    <td class="mono"><a asp-page="Records" asp-route-batch="@item.Id">@item.Id</a></td>
+                    <td class="wrap">@Model.PoolNames[item.PoolId]</td><td>@item.InterfaceCount</td>
+                    <td>@(item.ReusedExisting ? "复用" : "新分配")</td><td>@item.ClientId</td></tr>
+            }
+            </tbody>
+        </table></div>
+    }
+    @if (Model.Number > 1 || Model.HasNext)
+    {
+        <div class="pager">
+            @if (Model.Number > 1) { <a asp-route-number="@(Model.Number - 1)">上一页</a> }
+            第 @Model.Number 页
+            @if (Model.HasNext) { <a asp-route-number="@(Model.Number + 1)">下一页</a> }
+        </div>
+    }
+</section>

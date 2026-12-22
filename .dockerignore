@@ -1,0 +1,23 @@
+# Allow only application sources into the build context. Secrets and local output stay out.
+**
+!MacAllocator.csproj
+!Program.cs
+!appsettings.json
+!Contracts/
+!Contracts/**
+!Domain/
+!Domain/**
+!Endpoints/
+!Endpoints/**
+!Persistence/
+!Persistence/**
+!Security/
+!Security/**
+!Services/
+!Services/**
+!Health/
+!Health/**
+!Pages/
+!Pages/**
+!wwwroot/
+!wwwroot/**

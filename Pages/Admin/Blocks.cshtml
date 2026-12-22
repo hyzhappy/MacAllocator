@@ -1,0 +1,51 @@
+@page
+@model BlocksModel
+@{
+    ViewData["Title"] = "IEEE 地址块";
+}
+<div class="heading">
+    <div><h1>IEEE 地址块</h1><p class="sub">登记企业已获授权的全球单播地址范围</p></div>
+    @if (!Model.Adding)
+    {
+        <a class="btn btn-primary" asp-page="Blocks" asp-route-add="true"><svg class="ico"><use href="@Url.Content("~/icons.svg")#plus"/></svg>添加地址块</a>
+    }
+</div>
+@if (Model.Adding)
+{
+    <form method="post" class="surface editor mb-4">
+        <h2>添加地址块</h2>
+        <div asp-validation-summary="All" role="alert"></div>
+        <div class="row g-3">
+            <div class="col-md-6"><label asp-for="Input.Name">地址块名称</label><input class="form-control" asp-for="Input.Name" maxlength="200" required placeholder="例如：总部设备地址块" /></div>
+            <div class="col-md-6"><label asp-for="Input.RegistrationNumber">IEEE 登记编号</label><input class="form-control" asp-for="Input.RegistrationNumber" maxlength="200" required /></div>
+            <div class="col-md-6"><label asp-for="Input.Prefix">起始 MAC 地址</label><input class="form-control mono" asp-for="Input.Prefix" maxlength="17" placeholder="00:11:22:00:00:00" required /></div>
+            <div class="col-md-6"><label asp-for="Input.PrefixLength">地址块类型</label><select class="form-select" asp-for="Input.PrefixLength">
+                <option value="24">MA-L · /24 · 16,777,216 个</option><option value="28">MA-M · /28 · 1,048,576 个</option><option value="36">MA-S · /36 · 4,096 个</option>
+            </select></div>
+            <div class="col-12"><label asp-for="Input.Notes">备注（可选）</label><input class="form-control" asp-for="Input.Notes" maxlength="2000" /></div>
+        </div>
+        <p class="hint">请核对登记信息。添加后不能修改范围或删除地址块。</p>
+        <div class="actions"><button class="btn btn-primary">确认添加</button><a asp-page="Blocks" class="btn btn-light">取消</a></div>
+    </form>
+}
+<section class="surface">
+    <div class="section-head"><h2>地址块列表 <small>@Model.Blocks.Count</small></h2></div>
+    @if (Model.Blocks.Count == 0) { <div class="empty"><svg class="ico"><use href="@Url.Content("~/icons.svg")#layers"/></svg><h3>暂无地址块</h3><p>登记完成后即可从地址块中划分地址池。</p></div> }
+    else
+    {
+        <div class="table-responsive"><table class="table">
+            <thead><tr><th>名称 / 登记编号</th><th>类型</th><th>地址范围</th><th>容量</th><th>操作</th></tr></thead>
+            <tbody>
+            @foreach (var block in Model.Blocks)
+            {
+                <tr>
+                    <td class="wrap"><b>@block.Name</b><small>@block.RegistrationNumber</small><small>@block.Notes</small></td>
+                    <td>@block.BlockType /@block.PrefixLength</td><td class="mono">@block.StartAddress<br />@block.EndAddress</td>
+                    <td>@block.Capacity.ToString("N0")</td>
+                    <td><a asp-page="Pools" asp-route-blockId="@block.Id">划分地址池</a></td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+    }
+</section>

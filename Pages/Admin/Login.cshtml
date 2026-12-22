@@ -1,0 +1,33 @@
+@page
+@model LoginModel
+@{
+    ViewData["Title"] = "管理员登录";
+}
+<main class="login-panel">
+    <section class="art">
+        <div class="brand"><img src="~/mark.svg" width="38" alt="" />MacAllocator</div>
+        <img class="network" src="~/network.svg" alt="" />
+        <div class="art-caption"><div class="overline">NETWORK OPERATIONS</div><h2>MAC 地址管理系统</h2></div>
+    </section>
+    <section class="signin">
+        <div class="signin-inner">
+            <div class="brand d-md-none"><img src="~/mark.svg" width="34" alt="" />MacAllocator</div>
+            <h1>管理员登录</h1>
+            <p class="sub">请输入管理员密钥，进入管理控制台。</p>
+            <form method="post">
+                <label for="adminKey" class="form-label">管理员密钥</label>
+                <div class="key-field">
+                    <svg class="ico"><use href="@Url.Content("~/icons.svg")#key" /></svg>
+                    <input class="form-control" id="adminKey" type="password" name="adminKey" autocomplete="current-password" required placeholder="请输入管理员密钥" />
+                    <button type="button" id="reveal" aria-label="显示密钥" aria-pressed="false"><svg class="ico"><use href="@Url.Content("~/icons.svg")#eye" /></svg></button>
+                </div>
+                <div asp-validation-summary="All" role="alert"></div>
+                <button class="btn btn-primary w-100 enter" type="submit">登录控制台 <svg class="ico"><use href="@Url.Content("~/icons.svg")#arrow" /></svg></button>
+            </form>
+            <details class="key-help">
+                <summary>如何获取管理员密钥？</summary>
+                <p>请向部署管理员获取当前环境的管理员密钥。开发环境使用 .NET 用户机密，容器环境使用部署目录中的密钥文件。</p>
+            </details>
+        </div>
+    </section>
+</main>
