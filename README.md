@@ -2,7 +2,9 @@
 
 .NET 10 Minimal API，用于管理企业合法持有的 IEEE MAC 地址块。已实现地址块管理、地址池划分和启停，以及 MAC 永久分配、幂等重放和归属查询。
 
-Linux 或已启用 Docker 集成的 WSL2 Ubuntu 可在仓库根目录执行 `sh deploy/linux/deploy.sh`。首次部署会初始化密钥和数据库，更新时会暂停 API 并备份数据库。依赖、离线部署和数据保护见 [部署指南](deploy/README.md)。默认容器 API 为 `http://localhost:15058`，使用独立 PostgreSQL 数据卷，与下述 Windows 本机开发数据库分离。
+Linux 或已启用 Docker 集成的 WSL2 Ubuntu 可在仓库根目录执行 `sh deploy/linux/deploy.sh`。首次部署会初始化密钥和数据库，更新时会暂停 API 并备份数据库。默认容器 API 为 `http://localhost:15058`，使用独立 PostgreSQL 数据卷，与下述 Windows 本机开发数据库分离。
+
+[Linux 前置安装](deploy/README.md#linux-前置安装) · [离线部署](deploy/README.md#离线部署) · [Nginx 反向代理](deploy/README.md#nginx-反向代理) · [备份](deploy/README.md#备份)
 
 ## WPF / C# 客户端
 

@@ -2,9 +2,69 @@
 
 Linux 服务器和 WSL2 共用同一套 Compose 配置。为兼容已有数据卷，默认项目名沿用 `macallocator-wsl`。Compose 使用独立 PostgreSQL 18 数据卷，不读取或迁移宿主机数据库。默认访问地址为 **http://127.0.0.1:15058**，只绑定本机回环地址。
 
-## Linux 一键部署与更新
+首次部署先完成 [Linux 前置安装](#linux-前置安装)，再根据服务器网络选择 [在线部署](#在线部署与更新) 或 [离线部署](#离线部署)。已完成离线部署的服务器可直接从 [本机验收](#本机验收) 和 [Nginx 反向代理](#nginx-反向代理) 开始。Windows 用户参阅 [WSL2 启动](#windows--wsl2-启动)。
 
-目标机需要 Docker Linux 引擎、支持 `up --wait-timeout` 的 Docker Compose 插件、Python 3、`flock`（util-linux）和 OpenSSL。部署用户需要能访问本机 Docker 并写入项目目录。无需在宿主机安装 .NET SDK 或 PostgreSQL。在线构建需要能访问镜像仓库和 NuGet。
+## Linux 前置安装
+
+以下命令适用于 **Ubuntu Server 24.04 LTS**，默认目录为 `/opt/macallocator`。其他发行版请按对应的 [Docker Engine 安装指南](https://docs.docker.com/engine/install/) 安装。已有可用 Docker 环境时直接检查依赖，避免重复安装或影响正在运行的容器。
+
+### 安装基础工具
+
+```sh
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl openssl python3 util-linux tar coreutils
+uname -m
+```
+
+脚本使用 Python 3 解析 Compose 配置，使用 `flock`（util-linux）防止重复部署，首次生成密钥需要 OpenSSL。`curl` 用于验收，`tar` 和 `sha256sum` 用于离线打包及校验。宿主机无需安装 .NET SDK、PostgreSQL 或 Node.js。
+
+### 安装 Docker Engine 与 Compose 插件
+
+以下步骤用于可联网的新 Ubuntu 主机，依据 [Docker 官方 Ubuntu 安装说明](https://docs.docker.com/engine/install/ubuntu/)。已有其他来源的 Docker 或 containerd 时先核对冲突包及现有业务，勿直接卸载。
+
+```sh
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+. /etc/os-release
+sudo tee /etc/apt/sources.list.d/docker.sources >/dev/null <<EOF
+Types: deb
+URIs: https://download.docker.com/linux/ubuntu
+Suites: ${UBUNTU_CODENAME:-$VERSION_CODENAME}
+Components: stable
+Architectures: $(dpkg --print-architecture)
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker
+```
+
+**完全断网的主机**需预先通过内网软件源或离线安装介质准备上述工具和依赖。Docker 可按官方指南的 [DEB 包安装步骤](https://docs.docker.com/engine/install/ubuntu/#install-from-a-package) 获取与目标 Ubuntu 版本和 CPU 架构匹配的五个软件包。将它们和缺失的依赖放入专用目录后执行 `sudo apt-get install ./*.deb`，再启动 Docker。若需要反向代理，一并准备 Nginx 和证书。下文镜像包仅包含应用和 PostgreSQL。
+
+### 检查部署账号与环境
+
+后续示例假设部署账号可以访问本机 Docker。若遇到权限错误，按 [Docker 权限说明](https://docs.docker.com/engine/install/linux-postinstall/) 配置受信任的部署账号。Docker 用户组拥有相当于 root 的权限。使用同一账号和 Docker 上下文执行导入、部署、备份和更新。
+
+```sh
+docker info --format '{{.OSType}}/{{.Architecture}}'
+docker compose version
+docker compose up --help | grep -- '--wait-timeout'
+python3 --version
+flock --version
+openssl version
+df -h /opt /var/lib
+```
+
+确认引擎为 Linux，Compose 支持 `--wait-timeout`，磁盘能同时容纳镜像、数据库和备份。仅首次新建目录时执行以下命令。已有部署请进入原目录，保留原有权限。
+
+```sh
+sudo install -d -m 0750 -o "$(id -un)" -g "$(id -gn)" /opt/macallocator
+```
+
+## 在线部署与更新
+
+在线构建需要能访问 Microsoft 容器镜像仓库、Docker Hub 和 NuGet。若目标机无法访问其中任一服务，建议使用下方离线流程。
 
 将项目源码复制到服务器，例如 `/opt/macallocator`。保留隐藏文件 `.dockerignore` 和脚本的 LF 换行。首次复制时排除本机的 `.env`、`.secrets/`、`backups/`、`bin/` 和 `obj/`。更新时保留服务器上的配置、密钥和备份，避免用空目录覆盖。
 
@@ -27,24 +87,179 @@ curl -fsS http://127.0.0.1:15058/health/ready
 
 正常状态为 `db` 和 `api` 均显示 `healthy`，`migrate` 显示 `Exited (0)`，就绪接口返回 `Healthy`。修改过端口时请替换示例端口。
 
-### 离线服务器
+## 离线部署
 
-在与目标机 CPU 架构相同、能访问网络的 Linux Docker 环境中，从当前版本源码构建并保存镜像。
+### 1. 在联网机器打包
+
+在 Linux 或已开启 Docker 集成的 WSL Ubuntu 中，进入本次发布的源码根目录。两端执行 `uname -m` 核对架构，`x86_64` 对应 `linux/amd64`，`aarch64` 对应 `linux/arm64`。使用与目标机同架构的 Linux Docker 引擎构建。下面的命令只打包两个镜像、Compose 配置和必要脚本，排除开发机数据库、密钥和本地配置。
 
 ```sh
-docker compose build api
-docker compose pull db
-docker image save -o /tmp/macallocator-images.tar macallocator:local postgres:18
+(
+    set -eu
+    docker compose build api
+    docker compose pull db
+    docker image inspect macallocator:local postgres:18 --format '{{.Os}}/{{.Architecture}} {{.Id}}'
+    pkg=$(mktemp -d)
+    docker image save -o "$pkg/images.tar" macallocator:local postgres:18
+    tar -cf "$pkg/deploy.tar" compose.yaml deploy/init-secrets.sh deploy/10-create-app.sh deploy/linux/deploy.sh
+    cd "$pkg"
+    sha256sum images.tar deploy.tar > SHA256SUMS
+    printf '离线包目录：%s\n' "$pkg"
+)
 ```
 
-将镜像包和同版本的 `compose.yaml`、`deploy/` 复制到目标机。进入目标项目目录，加载镜像后执行以下命令。
+将输出目录中的 `images.tar`、`deploy.tar`、`SHA256SUMS` 通过受信任的介质或 SCP 复制到目标机的独立目录。使用 SCP 时，在联网机器替换示例中的目录、账号和主机名。
 
 ```sh
-docker image load -i /tmp/macallocator-images.tar
+cd /tmp/替换为上一步输出的目录名
+ssh deploy@server 'mkdir -p ~/macallocator-release'
+scp images.tar deploy.tar SHA256SUMS deploy@server:macallocator-release/
+```
+
+### 2. 在目标服务器校验、导入和启动
+
+以下示例假设文件已放在 `~/macallocator-release`。更新前请保存旧版配置和镜像，并安排维护窗口。校验失败时停止部署并重新传输。
+
+```sh
+(
+    set -eu
+    cd "$HOME/macallocator-release"
+    sha256sum -c SHA256SUMS
+    docker image load -i images.tar
+    docker image inspect macallocator:local postgres:18 --format '{{.Os}}/{{.Architecture}} {{.Id}}'
+    tar -xf deploy.tar -C /opt/macallocator
+    cd /opt/macallocator
+    sh deploy/linux/deploy.sh --no-build
+)
+```
+
+全新环境会自动创建密钥和数据卷，无需指定 `--init`。已有数据卷时，脚本复用服务器密钥并先备份数据库。每次离线升级都要加载新版镜像，单独替换脚本或重启容器不会更新应用。镜像包不包含历史分配记录，迁机前请阅读 [备份](#备份)。
+
+### 3. 仅补齐拉取失败的 PostgreSQL 镜像
+
+若报错包含 `failed to resolve reference docker.io/library/postgres:18` 或 `registry-1.docker.io ... i/o timeout`，且服务器已有本次构建的 `macallocator:local`，可只在联网机器执行 `docker pull postgres:18` 和 `docker image save -o postgres-18-linux-amd64.tar postgres:18`。此文件名示例适用于 x86_64。执行 `sha256sum postgres-18-linux-amd64.tar > postgres-18-linux-amd64.tar.sha256` 后将两个文件传到服务器，或直接使用已生成的同架构镜像及校验文件。
+
+```sh
+cd /tmp
+sha256sum -c postgres-18-linux-amd64.tar.sha256 && docker image load -i postgres-18-linux-amd64.tar
+cd /opt/macallocator
+docker image inspect macallocator:local postgres:18 --format '{{.Os}}/{{.Architecture}} {{.Id}}'
+docker context show
+docker volume ls
 sh deploy/linux/deploy.sh --no-build
 ```
 
-镜像包不包含数据库和部署密钥。离线更新前先加载新版本镜像，否则会继续使用本机的旧版本。
+若脚本提示已有密钥但找不到数据卷，先核对目标卷名称和 Docker 上下文。**仅在确认属于首次安装中断且无历史数据时**，执行 `sh deploy/linux/deploy.sh --no-build --init`。有历史记录时请恢复原卷或备份，切勿用新空库继续发号。
+
+## 本机验收
+
+```sh
+cd /opt/macallocator
+docker compose ps --all
+curl -fsS http://127.0.0.1:15058/health/ready
+curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:15058/api/v1/mac-pools
+```
+
+就绪接口应返回 `Healthy`，未携带密钥的地址池查询应返回 `401`。在受信任的服务器终端执行 `cat .secrets/Authentication__AdminApiKey && echo` 获取当前管理员密钥。避免在共享屏幕、工单或日志中显示密钥。若仅需临时访问，可在客户端执行 `ssh -N -L 15060:127.0.0.1:15058 deploy@server`，保持连接并访问 `http://127.0.0.1:15060/admin`。
+
+## Nginx 反向代理
+
+本节采用 **同一台 Linux 宿主机上的 Nginx**。浏览器和 WPF 通过 HTTPS 访问 Nginx，Nginx 转发到 `http://127.0.0.1:15058`。保留 Compose 的回环绑定。若 Nginx 在另一个容器中，容器内的 `127.0.0.1` 指向它自身，不能直接套用本节配置。
+
+### 1. 安装并准备域名、证书
+
+先完成 [本机验收](#本机验收)。如果只需给已运行的离线环境加代理，**无需重新构建或部署 MacAllocator**。
+
+```sh
+sudo apt-get install -y nginx
+nginx -v
+sudo ss -ltnp | grep -E ':(80|443|15058)\b'
+sudo install -d -m 0750 /etc/nginx/ssl
+```
+
+断网服务器使用内网源或离线软件包安装。示例用到 Nginx 1.19.3 起支持的 [proxy_cookie_flags](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_cookie_flags)。已有站点时先核对端口、站点名和配置文件，避免覆盖其他业务。
+
+1. 将示例域名 `macapi.example.com` 全部替换成实际域名，在内网 DNS 中解析到服务器 IP。
+2. 按 [Nginx HTTPS 证书说明](https://nginx.org/en/docs/http/configuring_https_servers.html) 准备包含该域名的 PEM 证书链和对应私钥。企业 CA 签发时，在浏览器和 WPF 所在电脑上安装受信任的企业根证书。
+3. 以下示例从受控目录安装证书。替换源文件路径，私钥仅允许 root 读取。
+
+```sh
+sudo install -m 0644 /path/to/fullchain.pem /etc/nginx/ssl/macallocator.crt
+sudo install -m 0600 /path/to/privkey.pem /etc/nginx/ssl/macallocator.key
+```
+
+### 2. 配置 HTTPS 站点
+
+使用 `sudoedit /etc/nginx/conf.d/macallocator.conf` 写入以下配置。确认 `nginx.conf` 的 `http` 块加载了 `/etc/nginx/conf.d/*.conf`。若修改了 `MACALLOCATOR_PORT`，同步替换 `proxy_pass` 里的端口。
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name macapi.example.com;
+
+    ssl_certificate     /etc/nginx/ssl/macallocator.crt;
+    ssl_certificate_key /etc/nginx/ssl/macallocator.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    access_log /var/log/nginx/macallocator-access.log;
+    error_log  /var/log/nginx/macallocator-error.log;
+    client_max_body_size 2m;
+
+    location / {
+        proxy_pass http://127.0.0.1:15058;
+        proxy_http_version 1.1;
+        proxy_set_header Host macapi.example.com;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        proxy_redirect http://macapi.example.com/ https://macapi.example.com/;
+        proxy_cookie_flags ~ secure;
+        proxy_cache off;
+        proxy_connect_timeout 10s;
+        proxy_send_timeout 60s;
+        proxy_read_timeout 60s;
+    }
+}
+```
+
+`location /` 保留后台、静态资源、健康检查和业务 API 的路径。Nginx 默认转发 `X-Admin-Key` 和 `Idempotency-Key`，不要在代理里写死密钥或将这两个请求头记入日志。客户端直接使用 HTTPS，示例不需要开放 80 端口。
+
+当前 Compose 关闭应用内 HTTPS 重定向，应用尚未配置 `UseForwardedHeaders()`。上面的 `proxy_redirect` 处理指向本站的绝对 HTTP 跳转，`proxy_cookie_flags` 给 Cookie 加上 Secure 标记。应用内看到的协议仍为 HTTP，客户端 IP 以 Nginx 访问日志为准。若后续业务依赖原始协议或 IP，请按 [ASP.NET Core 可信代理指南](https://learn.microsoft.com/aspnet/core/host-and-deploy/proxy-load-balancer?view=aspnetcore-10.0) 配置可信代理地址和中间件。
+
+### 3. 检查配置并开放访问
+
+```sh
+sudo nginx -t && sudo systemctl enable --now nginx && sudo systemctl reload nginx
+sudo systemctl status nginx --no-pager
+```
+
+如果已启用 UFW，按实际受信任的网段放行 HTTPS。例如办公网为 `192.168.1.0/24` 时执行下列命令。检查已有规则和上游防火墙，避免其他规则对公网开放管理接口。无需放行 15058 或 5432。
+
+```sh
+sudo ufw status
+sudo ufw allow from 192.168.1.0/24 to any port 443 proto tcp
+```
+
+### 4. 从客户端验收
+
+从已信任证书且能解析域名的电脑执行以下命令。Windows PowerShell 中可使用 `curl.exe`。
+
+```sh
+curl -fsS https://macapi.example.com/health/ready
+curl -sS -D - -o /dev/null https://macapi.example.com/admin
+curl -sS -o /dev/null -w '%{http_code}\n' https://macapi.example.com/api/v1/mac-pools
+```
+
+预期依次是 `Healthy`、跳转至 HTTPS 登录页和 `401`。浏览器打开 `https://macapi.example.com/admin` 登录，确认看板和样式加载正常。WPF 的 `MacAllocatorClient` 根地址填 `https://macapi.example.com`，无需追加 `/admin` 或 `/api/v1`。调用 `GetMacPoolsAsync` 可只读验证密钥。
+
+| 现象 | 排查方法 |
+| --- | --- |
+| 连接超时 | 核对 DNS、监听端口、客户端路由与防火墙规则。 |
+| `502 Bad Gateway` | 在服务器执行本机验收，核对上游地址与端口，检查 `sudo tail -n 50 /var/log/nginx/macallocator-error.log`。 |
+| `503` 或就绪检查失败 | 在项目目录运行 `docker compose logs --tail 100 db migrate api`，检查数据库连接与迁移。 |
+| 登录跳回 HTTP 或会话丢失 | 核对配置中所有域名、`Location` 和 Cookie 的 Secure 标记，确认访问的是 HTTPS 站点。 |
+| WPF 证书校验失败 | 核对证书域名、有效期、完整证书链及客户端根证书信任，保留证书校验。 |
 
 ## Windows / WSL2 启动
 
