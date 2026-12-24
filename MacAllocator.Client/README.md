@@ -15,7 +15,19 @@ dotnet pack MacAllocator.Client/MacAllocator.Client.csproj -c Release -o artifac
 
 ## 在 WPF 中接入
 
-服务地址填写根路径，例如本机开发地址 `http://localhost:5058` 或本机容器地址 `http://127.0.0.1:15058`。不要追加 `/admin` 或 `/api/v1`。支持 IIS 子路径，例如 `https://example.test/macallocator/`。远程访问使用 HTTPS。
+服务地址填写根路径，例如本机开发地址 `http://localhost:5058` 或本机容器地址 `http://127.0.0.1:15058`。不要追加 `/admin` 或 `/api/v1`。支持 IIS 子路径，例如 `https://example.test/macallocator/`。默认远程访问要求 HTTPS。
+
+从 1.1.0 开始，受控测试环境可以按客户端实例显式开启远程 HTTP。两种构造方式任选一种。
+
+```csharp
+var client = new MacAllocatorClient("http://192.168.1.100:8088", key,
+    allowInsecureHttp: true, timeout: TimeSpan.FromSeconds(30));
+
+// 也可传入已配置 BaseAddress 并禁用自动重定向的 HttpClient
+var injected = new MacAllocatorClient(httpClient, key, allowInsecureHttp: true);
+```
+
+**HTTP 会明文传输共享管理员密钥和设备信息。** 公网建议使用 HTTPS 或 SSH 隧道。该选项不影响其他客户端，不关闭 HTTPS 证书校验，也不会自动降级。启用 HTTPS 后将地址改为 `https://` 并移除该参数。
 
 从受控配置或用户输入取得管理员密钥。以下示例使用进程环境变量 `MACALLOCATOR_ADMIN_KEY`。这是应用侧示例变量名，服务端仍使用原有的 `Authentication:AdminApiKey`。不要将密钥写进源码、安装包、日志或项目文件。
 

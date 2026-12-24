@@ -102,6 +102,38 @@ public sealed class ClientTests
             client.GetMacPoolsAsync(cancellationToken: new CancellationToken(true)));
     }
 
+    [Fact]
+    public async Task RemoteHttp_RequiresExplicitOptInForEachClient()
+    {
+        const string url = "http://192.0.2.10:8088/mac";
+        using var direct = new MacAllocatorClient(url, ApiFactory.AdminKey,
+            allowInsecureHttp: true, timeout: TimeSpan.FromSeconds(5));
+        using var secure = new MacAllocatorClient("https://example.test", ApiFactory.AdminKey, TimeSpan.FromSeconds(5));
+        using var local = new MacAllocatorClient("http://127.0.0.1:15058", ApiFactory.AdminKey);
+        Assert.Throws<ArgumentException>(() => new MacAllocatorClient(url, ApiFactory.AdminKey));
+        Assert.Throws<ArgumentException>(() => new MacAllocatorClient(url, ApiFactory.AdminKey, allowInsecureHttp: false));
+
+        using var http = new HttpClient(new Handler(request =>
+        {
+            Assert.Equal(url + "/api/v1/mac-pools?offset=0&limit=50", request.RequestUri!.AbsoluteUri);
+            Assert.Equal(ApiFactory.AdminKey, request.Headers.GetValues("X-Admin-Key").Single());
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[]") };
+        })) { BaseAddress = new Uri(url) };
+        Assert.Throws<ArgumentException>(() => new MacAllocatorClient(http, ApiFactory.AdminKey));
+        using var client = new MacAllocatorClient(http, ApiFactory.AdminKey, allowInsecureHttp: true);
+        Assert.Empty(await client.GetMacPoolsAsync());
+    }
+
+    [Theory]
+    [InlineData("ftp://example.test/")]
+    [InlineData("http://user@example.test/")]
+    [InlineData("http://example.test/?query=1")]
+    [InlineData("http://example.test/#section")]
+    public void RemoteHttp_StillRejectsInvalidRoots(string url)
+    {
+        Assert.Throws<ArgumentException>(() => new MacAllocatorClient(url, ApiFactory.AdminKey, allowInsecureHttp: true));
+    }
+
     [PostgresFact]
     public async Task ClientWorkflow_CreatesResourcesUpdatesMetadataAndReplaysPermanentAllocations()
     {

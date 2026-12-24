@@ -22,10 +22,16 @@ public sealed class MacAllocatorClient : IDisposable
     private readonly bool ownsHttpClient;
     private bool disposed;
 
-    /// <summary>使用服务根地址创建客户端。仅本机允许 HTTP，远程连接请使用 HTTPS。</summary>
+    /// <summary>默认仅回环地址允许 HTTP。</summary>
     public MacAllocatorClient(string serverUrl, string adminKey, TimeSpan? timeout = null)
+        : this(serverUrl, adminKey, allowInsecureHttp: false, timeout: timeout)
     {
-        root = ValidateRoot(new Uri(serverUrl, UriKind.Absolute));
+    }
+
+    /// <summary>显式开启 allowInsecureHttp 后，此实例允许远程 HTTP，密钥和业务数据将明文传输。</summary>
+    public MacAllocatorClient(string serverUrl, string adminKey, bool allowInsecureHttp, TimeSpan? timeout = null)
+    {
+        root = ValidateRoot(new Uri(serverUrl, UriKind.Absolute), allowInsecureHttp);
         this.adminKey = ValidateKey(adminKey);
         http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
         {
@@ -36,9 +42,15 @@ public sealed class MacAllocatorClient : IDisposable
 
     /// <summary>使用调用方提供的 HttpClient。请设置 BaseAddress 并禁用自动重定向。由调用方释放 HttpClient。</summary>
     public MacAllocatorClient(HttpClient httpClient, string adminKey)
+        : this(httpClient, adminKey, allowInsecureHttp: false)
+    {
+    }
+
+    /// <summary>调用方应禁用自动重定向。开启远程 HTTP 会明文传输密钥和业务数据。</summary>
+    public MacAllocatorClient(HttpClient httpClient, string adminKey, bool allowInsecureHttp)
     {
         http = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
-        root = ValidateRoot(http.BaseAddress);
+        root = ValidateRoot(http.BaseAddress, allowInsecureHttp);
         this.adminKey = ValidateKey(adminKey);
     }
 
@@ -220,13 +232,17 @@ public sealed class MacAllocatorClient : IDisposable
     private static string Page(int offset, int limit) =>
         FormattableString.Invariant($"?offset={offset}&limit={limit}");
 
-    private static Uri ValidateRoot(Uri? address)
+    private static Uri ValidateRoot(Uri? address, bool allowInsecureHttp)
     {
         if (address == null || !address.IsAbsoluteUri ||
-            (address.Scheme != Uri.UriSchemeHttps && !(address.IsLoopback && address.Scheme == Uri.UriSchemeHttp)) ||
+            (address.Scheme != Uri.UriSchemeHttps && address.Scheme != Uri.UriSchemeHttp) ||
             address.UserInfo.Length != 0 || address.Query.Length != 0 || address.Fragment.Length != 0)
         {
-            throw new ArgumentException("请设置服务根地址，远程访问必须使用 HTTPS。", nameof(address));
+            throw new ArgumentException("请设置不含凭据、查询参数或片段的 HTTP 或 HTTPS 服务根地址。", nameof(address));
+        }
+        if (address.Scheme == Uri.UriSchemeHttp && !address.IsLoopback && !allowInsecureHttp)
+        {
+            throw new ArgumentException("默认禁止远程 HTTP，请使用 HTTPS 或显式设置 allowInsecureHttp: true。", nameof(address));
         }
         return new Uri(address.AbsoluteUri.TrimEnd('/') + "/");
     }
